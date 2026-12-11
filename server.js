@@ -7,17 +7,19 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
 
-// BURAYA KENDİ KULLANICI ADINI YAZ (Sadece bu isim yayın açabilir ve banlayabilir)
-const YAYINCI_ADI = "admin"; 
+// Ana sayfa isteğinde aynı klasördeki index.html dosyasını gönder
+app.get('/', (req, res) => {
+    res.sendFile(path.join(__dirname, 'index.html'));
+});
 
-// Basit bellek içi veritabanı (Sunucu yeniden başlayınca sıfırlanır)
-const users = {}; 
+// BURAYA KENDİ KULLANICI ADINI YAZ
+const YAYINCI_ADI = "admin";
+
+const users = {};
 const bannedUsers = new Set();
 
-// Kayıt ve Giriş İşlemi
 app.post('/auth', (req, res) => {
     const { username, password } = req.body;
     if (!username || !password) return res.json({ success: false, message: "İsim ve şifre gerekli!" });
@@ -37,21 +39,18 @@ app.post('/auth', (req, res) => {
 
 let currentStreamState = {
     isLive: false,
-    mode: 'image', // 'image' veya 'screen'
+    mode: 'image',
     imageUrl: 'https://via.placeholder.com/800x450?text=Yayin+Basliyor...'
 };
 
 io.on('connection', (socket) => {
-    // Yeni bağlanana mevcut yayın durumunu gönder
     socket.emit('streamState', currentStreamState);
 
-    // Sohbet mesajı
     socket.on('chatMessage', (data) => {
         if (bannedUsers.has(data.username)) return;
         io.emit('chatMessage', data);
     });
 
-    // Kullanıcı Banlama (Sadece yayıncı)
     socket.on('banUser', (data) => {
         if (data.admin === YAYINCI_ADI && data.target !== YAYINCI_ADI) {
             bannedUsers.add(data.target);
@@ -60,13 +59,11 @@ io.on('connection', (socket) => {
         }
     });
 
-    // Yayın ayarlarını güncelleme (Fotoğraf / Ekran geçişi)
     socket.on('updateStream', (state) => {
         currentStreamState = { ...currentStreamState, ...state };
         io.emit('streamState', currentStreamState);
     });
 
-    // WebRTC Ekran Paylaşımı Sinyalleri
     socket.on('watcher', () => {
         socket.broadcast.emit('watcher', socket.id);
     });
