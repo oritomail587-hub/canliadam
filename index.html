@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Mod Canlı Yayın</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #121212; color: white; margin: 0; display: flex; height: 100vh; }
+        /* Giriş Ekranı */
+        #authScreen { margin: auto; background: #1e1e1e; padding: 30px; border-radius: 10px; text-align: center; }
+        input { display: block; width: 250px; padding: 10px; margin: 10px auto; border-radius: 5px; border: none; }
+        button { padding: 10px 20px; background: #6200ea; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #3700b3; }
+        
+        /* Ana Yayın Ekranı */
+        #mainScreen { display: none; width: 100%; height: 100%; }
+        #videoSection { flex: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #000; position: relative; }
+        #streamImage, #streamVideo { max-width: 90%; max-height: 75vh; border-radius: 8px; }
+        #streamVideo { display: none; }
+        
+        /* Yayıncı Kontrol Paneli */
+        #streamerControls { margin-top: 15px; display: none; gap: 10px; }
+        .btn-toggle { background: #00c853; }
+        
+        /* Sağ Chat Bölümü */
+        #chatSection { flex: 1; background: #1e1e1e; display: flex; flex-direction: column; border-left: 1px solid #333; }
+        #messages { flex: 1; padding: 15px; overflow-y: auto; }
+        .msg { margin-bottom: 10px; word-wrap: break-word; }
+        .ban-btn { background: #d50000; padding: 2px 6px; font-size: 11px; margin-left: 5px; }
+        #chatInputArea { display: flex; padding: 10px; background: #252525; }
+        #chatInput { flex: 1; margin: 0; }
+
+        /* Yayın Açma Penceresi (Modal) */
+        #setupModal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); justify-content: center; align-items: center; }
+        .modal-content { background: #1e1e1e; padding: 25px; border-radius: 10px; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <!-- GİRİŞ / KAYIT EKRANI -->
+    <div id="authScreen">
+        <h2>Canlı Yayına Katıl</h2>
+        <input type="text" id="username" placeholder="Kullanıcı Adın (admin yazarsan yayıncısın)">
+        <input type="password" id="password" placeholder="Şifren">
+        <button onclick="login()">Giriş Yap / Kayıt Ol</button>
+        <p id="authError" style="color: #ff5252;"></p>
+    </div>
+
+    <!-- ANA EKRAN -->
+    <div id="mainScreen">
+        <div id="videoSection">
+            <img id="streamImage" src="" alt="Yayın Bekleniyor">
+            <video id="streamVideo" autoplay playsinline muted></video>
+            
+            <!-- Sadece Yayıncıda Görünecek Butonlar -->
+            <div id="streamerControls">
+                <button onclick="openSetupModal()">Yayın Aç / Ayarla</button>
+                <button class="btn-toggle" onclick="toggleScreenAndImage()">Ekranı Göster / Fotoğrafa Dön</button>
+            </div>
+        </div>
+
+        <!-- SAĞ SOHBET EKRANI -->
+        <div id="chatSection">
+            <div id="messages"></div>
+            <div id="chatInputArea">
+                <input type="text" id="chatInput" placeholder="Mesaj yaz..." onkeypress="if(event.key==='Enter') sendMessage()">
+                <button onclick="sendMessage()">Gönder</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- YAYIN AÇMA AYARLARI -->
+    <div id="setupModal">
+        <div class="modal-content">
+            <h3>Yayın Ayarları</h3>
+            <p>Ekranda görünecek fotoğrafın linkini yapıştır veya seç:</p>
+            <input type="text" id="imageUrlInput" placeholder="Fotoğraf Linki (https://...)">
+            <input type="file" id="imageFileInput" accept="image/*">
+            <br>
+            <button onclick="startStream()">Yayını Başlat</button>
+            <button style="background:#555;" onclick="document.getElementById('setupModal').style.display='none'">İptal</button>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        let currentUser = "";
+        let isStreamer = false;
+        let currentMode = "image"; // 'image' veya 'screen'
+        let screenStream = null;
+        const peerConnections = {};
+        const config = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+
+        // Giriş İşlemi
+        async function login() {
+            const username = document.getElementById('username').value.trim();
+            const password = document.getElementById('password').value.trim();
+            const res = await fetch('/auth', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+            const data = await res.json();
+            if (data.success) {
+                currentUser = username;
+                isStreamer = data.isStreamer;
+                document.getElementById('authScreen').style.display = 'none';
+                document.getElementById('mainScreen').style.display = 'flex';
+                if (isStreamer) {
+                    document.getElementById('streamerControls').style.display = 'flex';
+                } else {
+                    socket.emit('watcher');
+                }
+            } else {
+                document.getElementById('authError').innerText = data.message;
+            }
+        }
+
+        // Yayın Ayarlarını Aç
+        function openSetupModal() {
+            document.getElementById('setupModal').style.display = 'flex';
+        }
+
+        // Yayını Başlat ve Fotoğrafı Ayarla
+        function startStream() {
+            const urlInput = document.getElementById('imageUrlInput').value;
+            const fileInput = document.getElementById('imageFileInput').files[0];
+
+            if (fileInput) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    socket.emit('updateStream', { isLive: true, mode: 'image', imageUrl: e.target.result });
+                };
+                reader.readAsDataURL(fileInput);
+            } else if (urlInput) {
+                socket.emit('updateStream', { isLive: true, mode: 'image', imageUrl: urlInput });
+            }
+            document.getElementById('setupModal').style.display = 'none';
+        }
+
+        // Ekran ve Fotoğraf Arası Geçiş Butonu
+        async function toggleScreenAndImage() {
+            if (currentMode === 'image') {
+                try {
+                    // Ekran paylaşımı izni iste
+                    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+                    document.getElementById('streamVideo').srcObject = screenStream;
+                    currentMode = 'screen';
+                    socket.emit('updateStream', { mode: 'screen' });
+                    
+                    // Mevcut izleyicilere ekranı gönder
+                    socket.emit('watcher'); 
+                } catch (err) {
+                    alert("Ekran paylaşımı iptal edildi.");
+                }
+            } else {
+                // Fotoğrafa geri dön
+                if (screenStream) {
+                    screenStream.getTracks().forEach(track => track.stop());
+                }
+                currentMode = 'image';
+                socket.emit('updateStream', { mode: 'image' });
+            }
+        }
+
+        // Sunucudan Gelen Yayın Durumunu Uygula
+        socket.on('streamState', (state) => {
+            currentMode = state.mode;
+            const imgEl = document.getElementById('streamImage');
+            const vidEl = document.getElementById('streamVideo');
+
+            if (state.imageUrl) imgEl.src = state.imageUrl;
+
+            if (state.mode === 'image') {
+                imgEl.style.display = 'block';
+                vidEl.style.display = 'none';
+            } else {
+                imgEl.style.display = 'none';
+                vidEl.style.display = 'block';
+            }
+        });
+
+        // Sohbet İşlemleri
+        function sendMessage() {
+            const input = document.getElementById('chatInput');
+            if (input.value.trim() !== "") {
+                socket.emit('chatMessage', { username: currentUser, message: input.value });
+                input.value = "";
+            }
+        }
+
+        socket.on('chatMessage', (data) => {
+            const messagesDiv = document.getElementById('messages');
+            const msgEl = document.createElement('div');
+            msgEl.className = 'msg';
+            
+            let banButton = "";
+            if (isStreamer && !data.isSystem && data.username !== currentUser) {
+                banButton = `<button class="ban-btn" onclick="banUser('${data.username}')">BANLA</button>`;
+            }
+
+            msgEl.innerHTML = `<strong style="color:${data.isSystem ? '#ff5252' : '#bb86fc'}">${data.username}:</strong> ${data.message} ${banButton}`;
+            messagesDiv.appendChild(msgEl);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        });
+
+        function banUser(targetUser) {
+            socket.emit('banUser', { admin: currentUser, target: targetUser });
+        }
+
+        socket.on('userBanned', (bannedUsername) => {
+            if (currentUser === bannedUsername) {
+                alert("Yayıncı tarafından banlandınız!");
+                location.reload();
+            }
+        });
+
+        // --- WebRTC Canlı Ekran Aktarımı ---
+        socket.on('watcher', (id) => {
+            if (!isStreamer || !screenStream) return;
+            const peerConnection = new RTCPeerConnection(config);
+            peerConnections[id] = peerConnection;
+
+            screenStream.getTracks().forEach(track => peerConnection.addTrack(track, screenStream));
+
+            peerConnection.onicecandidate = event => {
+                if (event.candidate) socket.emit('candidate', id, event.candidate);
+            };
+
+            peerConnection.createOffer()
+                .then(sdp => peerConnection.setLocalDescription(sdp))
+                .then(() => socket.emit('offer', id, peerConnection.localDescription));
+        });
+
+        socket.on('offer', (id, description) => {
+            const peerConnection = new RTCPeerConnection(config);
+            peerConnections[id] = peerConnection;
+
+            peerConnection.setRemoteDescription(description)
+                .then(() => peerConnection.createAnswer())
+                .then(sdp => peerConnection.setLocalDescription(sdp))
+                .then(() => socket.emit('answer', id, peerConnection.localDescription));
+
+            peerConnection.ontrack = event => {
+                document.getElementById('streamVideo').srcObject = event.streams[0];
+            };
+
+            peerConnection.onicecandidate = event => {
+                if (event.candidate) socket.emit('candidate', id, event.candidate);
+            };
+        });
+
+        socket.on('answer', (id, description) => {
+            peerConnections[id].setRemoteDescription(description);
+        });
+
+        socket.on('candidate', (id, candidate) => {
+            peerConnections[id].addIceCandidate(new RTCIceCandidate(candidate));
+        });
+    </script>
+</body>
+</html>
