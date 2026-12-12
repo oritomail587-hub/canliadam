@@ -182,7 +182,6 @@ io.on('connection', (socket) => {
         }
     });
 
-    // Moderatör mikrofon sinyalleri
     socket.on('modMicStatus', (isOpen) => {
         const uname = socket.data.username;
         if (!uname || !moderators.has(uname)) return;

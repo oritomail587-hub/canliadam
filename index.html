@@ -3,8 +3,562 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
     <title>Canlı Yayın</title>
-    <link rel="stylesheet" href="/style.css">
+    <style>
+        :root {
+            --bg: #0c0e14;
+            --panel: #141822;
+            --card: #1b202e;
+            --input: #23293b;
+            --border: #2f374f;
+            --text: #f3f6ff;
+            --muted: #98a2bd;
+            --primary: #7c3aed;
+            --primary-hover: #6d28d9;
+            --green: #10b981;
+            --green-hover: #059669;
+            --red: #ef4444;
+            --red-hover: #dc2626;
+            --cyan: #06b6d4;
+            --amber: #f59e0b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Arial, sans-serif;
+        }
+
+        html, body {
+            background-color: #0c0e14 !important;
+            color: #f3f6ff !important;
+            min-height: 100vh;
+            width: 100%;
+            font-size: 15px;
+        }
+
+        /* Giriş Ekranı */
+        #authWrapper {
+            min-height: 100vh;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: radial-gradient(circle at top right, rgba(124, 58, 237, 0.22), transparent 45%),
+                        radial-gradient(circle at bottom left, rgba(16, 185, 129, 0.14), transparent 45%),
+                        #0c0e14;
+        }
+
+        #authScreen {
+            width: 100%;
+            max-width: 380px;
+            background: #1b202e;
+            border: 1px solid #2f374f;
+            border-radius: 18px;
+            padding: 28px 24px;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.6);
+        }
+
+        #authScreen h2 {
+            font-size: 23px;
+            margin-bottom: 16px;
+            text-align: center;
+            color: #f3f6ff;
+        }
+
+        input[type="text"],
+        input[type="password"] {
+            width: 100%;
+            padding: 12px 14px;
+            border-radius: 11px;
+            border: 1px solid #2f374f;
+            background: #23293b;
+            color: #f3f6ff;
+            font-size: 15px;
+            outline: none;
+            margin-bottom: 12px;
+        }
+
+        input[type="text"]:focus,
+        input[type="password"]:focus {
+            border-color: #7c3aed;
+            box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.22);
+        }
+
+        button {
+            padding: 9px 14px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: #7c3aed;
+            color: #ffffff;
+            font-size: 13.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.15s ease, background 0.2s ease;
+        }
+
+        button:hover {
+            background: #6d28d9;
+            transform: translateY(-1px);
+        }
+
+        .btn-green {
+            background: #10b981;
+            color: #062118;
+        }
+
+        .btn-green:hover {
+            background: #059669;
+            color: #ffffff;
+        }
+
+        .btn-ghost {
+            background: #23293b;
+            color: #f3f6ff;
+            border: 1px solid #2f374f;
+        }
+
+        .btn-ghost:hover {
+            background: #2e364d;
+        }
+
+        .btn-mic-on {
+            background: #10b981;
+            color: #062118;
+        }
+
+        .btn-mic-off {
+            background: #ef4444;
+            color: #ffffff;
+        }
+
+        #authError {
+            color: #ff6b6b;
+            font-size: 13px;
+            margin-top: 10px;
+            text-align: center;
+            font-weight: 600;
+        }
+
+        /* Ana Ekran */
+        #mainScreen {
+            display: none;
+            height: 100vh;
+            width: 100%;
+            background: #0c0e14;
+        }
+
+        #leftArea {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            padding: 14px 18px;
+            gap: 12px;
+            background: #0c0e14;
+        }
+
+        .top-line {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #141822;
+            border: 1px solid #2f374f;
+            border-radius: 12px;
+            padding: 10px 15px;
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        .live-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            color: #34d399;
+        }
+
+        .live-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #10b981;
+            box-shadow: 0 0 10px #10b981;
+        }
+
+        .stage {
+            width: 100%;
+            max-width: 680px;
+            aspect-ratio: 16 / 9;
+            max-height: 360px;
+            background: #080a0f;
+            border: 1px solid #2f374f;
+            border-radius: 14px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto;
+            box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
+        }
+
+        .stage:fullscreen {
+            max-width: 100%;
+            max-height: 100%;
+            border-radius: 0;
+        }
+
+        #streamImage,
+        #streamVideo {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        #streamVideo {
+            display: none;
+        }
+
+        .controls-row {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #streamerControls {
+            display: none;
+            gap: 8px;
+            flex-wrap: wrap;
+            justify-content: center;
+            background: #141822;
+            padding: 8px 12px;
+            border-radius: 12px;
+            border: 1px solid #2f374f;
+        }
+
+        #modMicControls {
+            display: none;
+            gap: 8px;
+            align-items: center;
+            background: #141822;
+            padding: 8px 12px;
+            border-radius: 12px;
+            border: 1px solid #2f374f;
+        }
+
+        #unmuteBtn {
+            display: none;
+            background: #f59e0b;
+            color: #141414;
+        }
+
+        .mini-gallery {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(120px, 175px));
+            gap: 10px;
+            justify-content: center;
+        }
+
+        .mini-card {
+            background: #1b202e;
+            border: 1px solid #2f374f;
+            border-radius: 12px;
+            padding: 7px;
+            text-align: center;
+        }
+
+        .mini-thumb {
+            width: 100%;
+            height: 68px;
+            border-radius: 8px;
+            border: 1px solid #2f374f;
+            background: linear-gradient(135deg, #1b202e, #283047);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 12.5px;
+            color: #e2e8f0;
+            margin-bottom: 6px;
+        }
+
+        .small-btn {
+            padding: 5px 10px;
+            font-size: 12px;
+            border-radius: 8px;
+            margin-left: 4px;
+        }
+
+        .ban-btn {
+            background: #ef4444;
+            color: #ffffff;
+        }
+
+        .ban-btn:hover {
+            background: #dc2626;
+        }
+
+        #requestsBox {
+            display: none;
+            width: 100%;
+            max-width: 680px;
+            margin: 0 auto;
+            background: #1b202e;
+            border: 1px solid #2f374f;
+            border-radius: 12px;
+            padding: 12px;
+        }
+
+        .req-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        #requestInput {
+            margin-bottom: 0;
+        }
+
+        #requestFeedback {
+            font-size: 12.5px;
+            color: #34d399;
+            margin-top: 6px;
+            font-weight: 600;
+        }
+
+        #chatArea {
+            width: 360px;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            background: #141822;
+            border-left: 1px solid #2f374f;
+        }
+
+        .chat-head {
+            padding: 13px 16px;
+            border-bottom: 1px solid #2f374f;
+            font-size: 14px;
+            font-weight: 700;
+            background: #1b202e;
+        }
+
+        #messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .msg {
+            background: #1b202e;
+            border: 1px solid #2f374f;
+            border-radius: 10px;
+            padding: 9px 11px;
+            font-size: 13.5px;
+            line-height: 1.4;
+            word-break: break-word;
+        }
+
+        .msg img.chat-gif {
+            display: block;
+            max-width: 220px;
+            max-height: 160px;
+            border-radius: 8px;
+            margin-top: 6px;
+            border: 1px solid #2f374f;
+        }
+
+        .msg.system-msg {
+            background: rgba(239, 68, 68, 0.14);
+            border-color: rgba(239, 68, 68, 0.35);
+            color: #fca5a5;
+            font-size: 12.5px;
+            text-align: center;
+        }
+
+        .chat-send {
+            display: flex;
+            gap: 6px;
+            padding: 10px;
+            border-top: 1px solid #2f374f;
+            background: #1b202e;
+            align-items: center;
+        }
+
+        #chatInput {
+            margin-bottom: 0;
+            padding: 10px 12px;
+            font-size: 14px;
+        }
+
+        #toastContainer {
+            position: fixed;
+            bottom: 18px;
+            right: 18px;
+            z-index: 999;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: 320px;
+        }
+
+        .toast-item {
+            background: #1b202e;
+            color: #f3f6ff;
+            border: 1px solid #7c3aed;
+            border-left: 4px solid #10b981;
+            border-radius: 12px;
+            padding: 12px 14px;
+            font-size: 13.5px;
+            box-shadow: 0 14px 30px rgba(0, 0, 0, 0.65);
+        }
+
+        .modal-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(5, 7, 12, 0.8);
+            backdrop-filter: blur(6px);
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 50;
+        }
+
+        .modal-box {
+            width: 100%;
+            max-width: 390px;
+            background: #1b202e;
+            border: 1px solid #2f374f;
+            border-radius: 16px;
+            padding: 22px;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.7);
+        }
+
+        .modal-box h3 {
+            font-size: 18px;
+            margin-bottom: 12px;
+        }
+
+        .modal-btns {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+            margin-top: 12px;
+        }
+
+        #activeMicsList {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            justify-content: center;
+            font-size: 12.5px;
+            color: #06b6d4;
+        }
+
+        @media (max-width: 850px) {
+            html, body {
+                overflow: auto;
+                font-size: 16px;
+            }
+
+            #authScreen {
+                max-width: 100%;
+                padding: 24px 18px;
+            }
+
+            #authScreen h2 {
+                font-size: 24px;
+            }
+
+            input[type="text"],
+            input[type="password"] {
+                padding: 14px 12px;
+                font-size: 16px;
+            }
+
+            button {
+                padding: 11px 13px;
+                font-size: 14.5px;
+            }
+
+            #mainScreen {
+                flex-direction: column;
+                height: auto;
+                min-height: 100vh;
+            }
+
+            #leftArea {
+                padding: 12px;
+                gap: 12px;
+                overflow-y: visible;
+            }
+
+            .stage {
+                max-width: 100%;
+                max-height: none;
+                min-height: 210px;
+                aspect-ratio: 16 / 10;
+            }
+
+            .controls-row,
+            #streamerControls,
+            #modMicControls {
+                width: 100%;
+            }
+
+            .controls-row button,
+            #streamerControls button,
+            #modMicControls button {
+                flex: 1 1 45%;
+            }
+
+            .mini-gallery {
+                grid-template-columns: repeat(2, 1fr);
+                gap: 10px;
+                width: 100%;
+            }
+
+            .mini-thumb {
+                height: 86px;
+                font-size: 14px;
+            }
+
+            .small-btn {
+                width: 100%;
+                margin-left: 0;
+                padding: 8px 10px;
+                font-size: 13px;
+            }
+
+            #requestsBox {
+                max-width: 100%;
+                padding: 12px;
+            }
+
+            .req-row {
+                flex-direction: column;
+            }
+
+            #chatArea {
+                width: 100%;
+                height: 460px;
+                border-left: none;
+                border-top: 1px solid #2f374f;
+            }
+
+            .msg {
+                font-size: 15px;
+            }
+        }
+    </style>
 </head>
 <body>
 
