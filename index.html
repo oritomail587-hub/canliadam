@@ -2,74 +2,105 @@
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Canlı Yayın</title>
-    <style>
-        body { font-family: Arial, sans-serif; background: #121212; color: white; margin: 0; display: flex; height: 100vh; }
-        #authScreen { margin: auto; background: #1e1e1e; padding: 30px; border-radius: 10px; text-align: center; }
-        input { display: block; width: 250px; padding: 10px; margin: 10px auto; border-radius: 5px; border: none; }
-        button { padding: 10px 20px; background: #6200ea; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; }
-        button:hover { background: #3700b3; }
-
-        #mainScreen { display: none; width: 100%; height: 100%; }
-        #videoSection { flex: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #000; position: relative; }
-        #streamImage, #streamVideo { max-width: 90%; max-height: 75vh; border-radius: 8px; }
-        #streamVideo { display: none; background: #111; }
-
-        #streamerControls { margin-top: 15px; display: none; gap: 10px; }
-        .btn-toggle { background: #00c853; }
-        #unmuteBtn { display: none; margin-top: 10px; background: #ff9100; color: #000; }
-
-        #chatSection { flex: 1; background: #1e1e1e; display: flex; flex-direction: column; border-left: 1px solid #333; }
-        #messages { flex: 1; padding: 15px; overflow-y: auto; }
-        .msg { margin-bottom: 10px; word-wrap: break-word; }
-        .ban-btn { background: #d50000; padding: 2px 6px; font-size: 11px; margin-left: 5px; }
-        #chatInputArea { display: flex; padding: 10px; background: #252525; }
-        #chatInput { flex: 1; margin: 0; }
-
-        #setupModal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); justify-content: center; align-items: center; }
-        .modal-content { background: #1e1e1e; padding: 25px; border-radius: 10px; text-align: center; }
-    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 
-    <div id="authScreen">
-        <h2>Giriş Yap</h2>
-        <input type="text" id="username" placeholder="İsim">
-        <input type="password" id="password" placeholder="Şifre">
-        <button onclick="login()">Devam Et</button>
-        <p id="authError" style="color: #ff5252;"></p>
+    <div id="authWrapper">
+        <div id="authScreen">
+            <div class="brand-badge">
+                <span class="live-dot"></span> CANLI YAYIN ODASI
+            </div>
+            <h2>Hoş Geldin</h2>
+            <p class="subtitle">Yayına katılmak ve sohbete yazmak için giriş yap.</p>
+
+            <div class="input-group">
+                <label for="username">Kullanıcı Adı</label>
+                <input type="text" id="username" placeholder="İsmini gir..." autocomplete="off">
+            </div>
+
+            <div class="input-group">
+                <label for="password">Şifre</label>
+                <input type="password" id="password" placeholder="••••••••" onkeypress="if(event.key==='Enter') login()">
+            </div>
+
+            <button class="btn-full" onclick="login()">Giriş Yap / Kayıt Ol</button>
+            <p id="authError"></p>
+        </div>
     </div>
 
     <div id="mainScreen">
         <div id="videoSection">
-            <img id="streamImage" src="" alt="Yayın Bekleniyor">
-            <video id="streamVideo" autoplay playsinline muted></video>
-            <button id="unmuteBtn" onclick="unmuteVideo()">🔊 Yayının Sesini Aç</button>
+            <div class="top-bar">
+                <div class="stream-status">
+                    <div class="status-pill"><span></span> CANLI</div>
+                    <span>Mod Yayını</span>
+                </div>
+                <div class="user-tag" id="displayUsername"></div>
+            </div>
 
-            <div id="streamerControls">
-                <button onclick="openSetupModal()">Yayın Aç / Ayarla</button>
-                <button class="btn-toggle" onclick="toggleScreenAndImage()">Ekranı Göster / Fotoğrafa Dön</button>
+            <div class="stage-container">
+                <div class="media-frame">
+                    <img id="streamImage" src="" alt="Yayın Bekleniyor">
+                    <video id="streamVideo" autoplay playsinline muted></video>
+                </div>
+
+                <div class="bottom-controls">
+                    <button id="unmuteBtn" onclick="unmuteVideo()">🔊 Yayının Sesini Aç</button>
+
+                    <div id="streamerControls">
+                        <button onclick="openSetupModal()">⚙️ Yayın Aç / Fotoğraf Seç</button>
+                        <button class="btn-toggle" onclick="toggleScreenAndImage()">🖥️ Ekranı Göster / Fotoğrafa Dön</button>
+                        <button class="btn-secondary" onclick="requestDesktopPermission()">🔔 PC Bildirim İzni</button>
+                    </div>
+                </div>
+
+                <div id="requestsBox">
+                    <div class="requests-title">📩 İSTEKLER (İstediğini yazıp gönderebilirsin)</div>
+                    <div class="request-form">
+                        <input type="text" id="requestInput" placeholder="Ne istiyorsun? (Örn: Mod linki, şu modu dene...)" onkeypress="if(event.key==='Enter') sendRequest()">
+                        <button onclick="sendRequest()">İstek Gönder</button>
+                    </div>
+                    <div id="requestFeedback"></div>
+                </div>
             </div>
         </div>
 
         <div id="chatSection">
+            <div class="chat-header">
+                <span>💬 CANLI SOHBET</span>
+            </div>
             <div id="messages"></div>
             <div id="chatInputArea">
-                <input type="text" id="chatInput" placeholder="Mesaj yaz..." onkeypress="if(event.key==='Enter') sendMessage()">
+                <input type="text" id="chatInput" placeholder="Sohbete mesaj yaz..." onkeypress="if(event.key==='Enter') sendMessage()">
                 <button onclick="sendMessage()">Gönder</button>
             </div>
         </div>
     </div>
 
+    <div id="toastContainer"></div>
+
     <div id="setupModal">
         <div class="modal-content">
-            <h3>Yayın Ayarları</h3>
-            <p>Ekranda görünecek fotoğrafın linkini yapıştır veya seç:</p>
-            <input type="text" id="imageUrlInput" placeholder="Fotoğraf Linki (https://...)">
-            <input type="file" id="imageFileInput" accept="image/*">
-            <br>
-            <button onclick="startStream()">Yayını Başlat</button>
-            <button style="background:#555;" onclick="document.getElementById('setupModal').style.display='none'">İptal</button>
+            <h3>Yayın Görseli Ayarla</h3>
+            <p style="color:var(--text-muted); font-size:13px; margin:6px 0 16px;">Ekran paylaşımı kapalıyken yayında görünecek fotoğrafı belirle.</p>
+
+            <div class="input-group">
+                <label>Fotoğraf Bağlantısı (URL)</label>
+                <input type="text" id="imageUrlInput" placeholder="https://ornek.com/resim.jpg">
+            </div>
+
+            <div class="file-box">
+                <input type="file" id="imageFileInput" accept="image/*">
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn-secondary" onclick="document.getElementById('setupModal').style.display='none'">İptal</button>
+                <button onclick="startStream()">Yayını Başlat</button>
+            </div>
         </div>
     </div>
 
@@ -77,7 +108,9 @@
     <script>
         const socket = io();
         let currentUser = "";
-        let isStreamer = false;
+        let userRole = "viewer";
+        const knownMods = new Set();
+
         let currentMode = "image";
         let screenStream = null;
         const peerConnections = {};
@@ -86,9 +119,53 @@
         const config = {
             iceServers: [
                 { urls: 'stun:stun.l.google.com:19302' },
-                { urls: 'stun:stun1.l.google.com:19302' }
+                { urls: 'stun:stun1.l.google.com:19302' },
+                {
+                    urls: 'turn:openrelay.metered.ca:80',
+                    username: 'openrelayproject',
+                    credential: 'openrelayproject'
+                },
+                {
+                    urls: 'turn:openrelay.metered.ca:443',
+                    username: 'openrelayproject',
+                    credential: 'openrelayproject'
+                }
             ]
         };
+
+        function applyRoleUI() {
+            const tagEl = document.getElementById('displayUsername');
+            const streamerCtrl = document.getElementById('streamerControls');
+            const reqBox = document.getElementById('requestsBox');
+
+            if (userRole === 'streamer') {
+                tagEl.innerText = `👑 ${currentUser} (Yayıncı)`;
+                streamerCtrl.style.display = 'flex';
+                reqBox.style.display = 'none';
+            } else if (userRole === 'mod') {
+                tagEl.innerText = `🛡️ ${currentUser} (Moderatör)`;
+                streamerCtrl.style.display = 'none';
+                reqBox.style.display = 'none';
+            } else {
+                tagEl.innerText = `👤 ${currentUser}`;
+                streamerCtrl.style.display = 'none';
+                reqBox.style.display = 'block';
+            }
+        }
+
+        function requestDesktopPermission() {
+            if (!("Notification" in window)) {
+                alert("Tarayıcın masaüstü bildirimlerini desteklemiyor.");
+                return;
+            }
+            Notification.requestPermission().then(perm => {
+                if (perm === "granted") {
+                    new Notification("PC Bildirimleri Aktif", {
+                        body: "Biri istek attığında sağ alttan bildirim gelecek."
+                    });
+                }
+            });
+        }
 
         async function login() {
             const username = document.getElementById('username').value.trim();
@@ -101,11 +178,19 @@
             const data = await res.json();
             if (data.success) {
                 currentUser = username;
-                isStreamer = data.isStreamer;
-                document.getElementById('authScreen').style.display = 'none';
+                userRole = data.role;
+                if (userRole === 'mod') knownMods.add(currentUser);
+
+                document.getElementById('authWrapper').style.display = 'none';
                 document.getElementById('mainScreen').style.display = 'flex';
-                if (isStreamer) {
-                    document.getElementById('streamerControls').style.display = 'flex';
+                applyRoleUI();
+
+                socket.emit('registerUser', currentUser);
+
+                if (userRole === 'streamer') {
+                    if ("Notification" in window && Notification.permission === "default") {
+                        Notification.requestPermission();
+                    }
                 } else {
                     socket.emit('watcher');
                 }
@@ -137,16 +222,18 @@
         async function toggleScreenAndImage() {
             if (currentMode === 'image') {
                 try {
-                    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+                    screenStream = await navigator.mediaDevices.getDisplayMedia({
+                        video: { frameRate: { ideal: 30, max: 60 } },
+                        audio: true
+                    });
                     const vidEl = document.getElementById('streamVideo');
                     vidEl.srcObject = screenStream;
                     vidEl.play();
 
                     currentMode = 'screen';
                     socket.emit('updateStream', { mode: 'screen' });
-                    socket.emit('broadcaster'); // Tüm izleyicilere "ekran yayını başladı" sinyali gönder
+                    socket.emit('broadcaster');
 
-                    // Tarayıcıdaki "Paylaşımı Durdur" çubuğuna basılırsa otomatik fotoğrafa dön
                     screenStream.getVideoTracks()[0].onended = () => {
                         stopScreenSharing();
                     };
@@ -173,6 +260,7 @@
         function unmuteVideo() {
             const vidEl = document.getElementById('streamVideo');
             vidEl.muted = false;
+            vidEl.play().catch(() => {});
             document.getElementById('unmuteBtn').style.display = 'none';
         }
 
@@ -191,14 +279,54 @@
             } else {
                 imgEl.style.display = 'none';
                 vidEl.style.display = 'block';
-                if (!isStreamer) {
-                    unmuteBtn.style.display = 'block';
+                if (userRole !== 'streamer') {
+                    unmuteBtn.style.display = 'inline-flex';
                     socket.emit('watcher');
                 }
             }
         });
 
-        // Sohbet İşlemleri
+        function sendRequest() {
+            if (userRole !== 'viewer') return;
+            const input = document.getElementById('requestInput');
+            const text = input.value.trim();
+            if (!text) return;
+
+            socket.emit('sendRequest', { username: currentUser, requestText: text });
+            input.value = "";
+
+            const fb = document.getElementById('requestFeedback');
+            fb.innerText = "İsteğin yayıncıya gönderildi!";
+            setTimeout(() => { fb.innerText = ""; }, 2500);
+        }
+
+        socket.on('incomingRequest', (data) => {
+            if (userRole !== 'streamer') return;
+
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = 'request-toast';
+            toast.innerHTML = `
+                <div class="toast-top">
+                    <span>📩 YENİ İSTEK</span>
+                    <span>${data.time}</span>
+                </div>
+                <div class="toast-user">${escapeHtml(data.username)}</div>
+                <div class="toast-body">${escapeHtml(data.requestText)}</div>
+            `;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.remove();
+            }, 8000);
+
+            if ("Notification" in window && Notification.permission === "granted") {
+                new Notification(`Yeni İstek: ${data.username}`, {
+                    body: data.requestText
+                });
+            }
+        });
+
         function sendMessage() {
             const input = document.getElementById('chatInput');
             if (input.value.trim() !== "") {
@@ -207,43 +335,95 @@
             }
         }
 
-        socket.on('chatMessage', (data) => {
-            const messagesDiv = document.getElementById('messages');
-            const msgEl = document.createElement('div');
-            msgEl.className = 'msg';
-
-            let banButton = "";
-            if (isStreamer && !data.isSystem && data.username !== currentUser) {
-                banButton = `<button class="ban-btn" onclick="banUser('${data.username}')">BANLA</button>`;
+        socket.on('modStatusUpdated', ({ target, isMod }) => {
+            if (isMod) {
+                knownMods.add(target);
+            } else {
+                knownMods.delete(target);
             }
 
-            msgEl.innerHTML = `<strong style="color:${data.isSystem ? '#ff5252' : '#bb86fc'}">${data.username}:</strong> ${data.message} ${banButton}`;
+            if (target === currentUser && userRole !== 'streamer') {
+                userRole = isMod ? 'mod' : 'viewer';
+                applyRoleUI();
+            }
+        });
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        socket.on('chatMessage', (data) => {
+            if (data.role === 'mod') knownMods.add(data.username);
+
+            const messagesDiv = document.getElementById('messages');
+            const msgEl = document.createElement('div');
+            msgEl.className = data.isSystem ? 'msg system-msg' : 'msg';
+
+            if (data.isSystem) {
+                msgEl.innerHTML = `⚠️ ${escapeHtml(data.message)}`;
+                messagesDiv.appendChild(msgEl);
+                messagesDiv.scrollTop = messagesDiv.scrollHeight;
+                return;
+            }
+
+            let badgeHtml = "";
+            if (data.role === 'streamer') {
+                badgeHtml = `<span class="role-badge badge-streamer">YAYINCI</span>`;
+            } else if (data.role === 'mod') {
+                badgeHtml = `<span class="role-badge badge-mod">MOD</span>`;
+            }
+
+            let buttonsHtml = "";
+            if (data.username !== currentUser && data.role !== 'streamer') {
+                const canBan = (userRole === 'streamer') || (userRole === 'mod' && data.role !== 'mod');
+                const canMod = (userRole === 'streamer');
+
+                if (canBan || canMod) {
+                    buttonsHtml += `<span class="action-btns">`;
+                    if (canMod) {
+                        const modLabel = data.role === 'mod' ? 'MOD AL' : 'MOD YAP';
+                        buttonsHtml += `<button class="mod-btn" onclick="toggleMod('${escapeHtml(data.username)}')">${modLabel}</button>`;
+                    }
+                    if (canBan) {
+                        buttonsHtml += `<button class="ban-btn" onclick="banUser('${escapeHtml(data.username)}')">BANLA</button>`;
+                    }
+                    buttonsHtml += `</span>`;
+                }
+            }
+
+            const nameColor = data.role === 'streamer' ? '#c4b5fd' : (data.role === 'mod' ? '#67e8f9' : '#a78bfa');
+            msgEl.innerHTML = `<strong style="color:${nameColor}">${escapeHtml(data.username)}</strong>${badgeHtml}: ${escapeHtml(data.message)} ${buttonsHtml}`;
             messagesDiv.appendChild(msgEl);
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
         });
 
+        function toggleMod(targetUser) {
+            socket.emit('toggleMod', { admin: currentUser, target: targetUser });
+        }
+
         function banUser(targetUser) {
-            socket.emit('banUser', { admin: currentUser, target: targetUser });
+            socket.emit('banUser', { actor: currentUser, target: targetUser });
         }
 
         socket.on('userBanned', (bannedUsername) => {
             if (currentUser === bannedUsername) {
-                alert("Yayıncı tarafından banlandınız!");
+                alert("Banlandınız!");
                 location.reload();
             }
         });
 
-        // --- WebRTC Bağlantı Kodları ---
-        // Yayıncı yeni yayın açtığında izleyiciler bağlantı ister
         socket.on('broadcaster', () => {
-            if (!isStreamer) {
+            if (userRole !== 'streamer') {
                 socket.emit('watcher');
             }
         });
 
-        // Yayıncı tarafı: İzleyiciye ekran akışını gönderir
         socket.on('watcher', (id) => {
-            if (!isStreamer || !screenStream) return;
+            if (userRole !== 'streamer' || !screenStream) return;
             if (peerConnections[id]) peerConnections[id].close();
 
             const peerConnection = new RTCPeerConnection(config);
@@ -260,9 +440,8 @@
                 .then(() => socket.emit('offer', id, peerConnection.localDescription));
         });
 
-        // İzleyici tarafı: Yayıncıdan gelen ekranı alır
         socket.on('offer', (id, description) => {
-            if (isStreamer) return;
+            if (userRole === 'streamer') return;
             if (watcherPeerConnection) watcherPeerConnection.close();
 
             watcherPeerConnection = new RTCPeerConnection(config);
@@ -290,7 +469,7 @@
         });
 
         socket.on('candidate', (id, candidate) => {
-            if (isStreamer && peerConnections[id]) {
+            if (userRole === 'streamer' && peerConnections[id]) {
                 peerConnections[id].addIceCandidate(new RTCIceCandidate(candidate));
             } else if (!isStreamer && watcherPeerConnection) {
                 watcherPeerConnection.addIceCandidate(new RTCIceCandidate(candidate));
