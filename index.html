@@ -25,32 +25,40 @@
                 <span id="displayUsername"></span>
             </div>
 
-            <div class="stage">
-                <img id="streamImage" src="" alt="">
+            <div class="stage" id="streamStage">
+                <img id="streamImage" src="" alt="Yayın Görseli">
                 <video id="streamVideo" autoplay playsinline muted></video>
             </div>
 
             <div class="controls-row">
                 <button id="unmuteBtn" onclick="unmuteVideo()">🔊 Ses Aç</button>
+
                 <div id="streamerControls">
-                    <button onclick="openSetupModal()">🖼️ Fotoğraf Ayarla</button>
+                    <button onclick="openModal('setupModal')">🖼️ Fotoğraf Ayarla</button>
                     <button class="btn-green" onclick="toggleScreenAndImage()">🖥️ Ekran / Foto</button>
+                    <button class="btn-ghost" onclick="toggleStreamerFullscreen()">⛶ Tam Ekran</button>
                     <button class="btn-ghost" onclick="requestDesktopPermission()">🔔 Bildirim İzni</button>
+                </div>
+
+                <div id="modMicControls">
+                    <button id="modMicBtn" class="btn-mic-on" onclick="toggleModMic()">🎤 Mik Aç</button>
                 </div>
             </div>
 
+            <div id="activeMicsList"></div>
+
             <div class="mini-gallery">
                 <div class="mini-card">
-                    <img src="https://via.placeholder.com/240x140/1e2230/f5f7ff?text=FOTO+1" alt="">
-                    <button class="small-btn" onclick="quickPhoto('https://via.placeholder.com/900x500/1e2230/f5f7ff?text=FOTO+1')">Göster</button>
+                    <div class="mini-thumb">FOTO 1</div>
+                    <button class="small-btn" onclick="quickLabel('FOTO 1')">Göster</button>
                 </div>
                 <div class="mini-card">
-                    <img src="https://via.placeholder.com/240x140/1e2230/f5f7ff?text=MOD+1" alt="">
-                    <button class="small-btn" onclick="quickPhoto('https://via.placeholder.com/900x500/1e2230/f5f7ff?text=MOD+1')">Göster</button>
+                    <div class="mini-thumb">MOD 1</div>
+                    <button class="small-btn" onclick="quickLabel('MOD 1')">Göster</button>
                 </div>
                 <div class="mini-card">
-                    <img src="https://via.placeholder.com/240x140/1e2230/f5f7ff?text=MOD+2" alt="">
-                    <button class="small-btn" onclick="quickPhoto('https://via.placeholder.com/900x500/1e2230/f5f7ff?text=MOD+2')">Göster</button>
+                    <div class="mini-thumb">MOD 2</div>
+                    <button class="small-btn" onclick="quickLabel('MOD 2')">Göster</button>
                 </div>
             </div>
 
@@ -68,6 +76,7 @@
             <div id="messages"></div>
             <div class="chat-send">
                 <input type="text" id="chatInput" placeholder="Mesaj yaz..." onkeypress="if(event.key==='Enter') sendMessage()">
+                <button class="btn-ghost" onclick="openModal('gifModal')">GIF</button>
                 <button onclick="sendMessage()">Yaz</button>
             </div>
         </div>
@@ -75,14 +84,26 @@
 
     <div id="toastContainer"></div>
 
-    <div id="setupModal">
+    <div id="setupModal" class="modal-backdrop">
         <div class="modal-box">
             <h3>Fotoğraf Ayarla</h3>
             <input type="text" id="imageUrlInput" placeholder="Fotoğraf linki">
-            <input type="file" id="imageFileInput" accept="image/*" style="margin-bottom:10px; font-size:13px;">
+            <input type="file" id="imageFileInput" accept="image/*" style="margin-bottom:10px; font-size:13px; color:#98a2bd;">
             <div class="modal-btns">
-                <button class="btn-ghost" onclick="document.getElementById('setupModal').style.display='none'">Kapat</button>
+                <button class="btn-ghost" onclick="closeModal('setupModal')">Kapat</button>
                 <button onclick="startStream()">Uygula</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="gifModal" class="modal-backdrop">
+        <div class="modal-box">
+            <h3>GIF Gönder</h3>
+            <input type="text" id="gifUrlInput" placeholder="GIF linki (https://...gif)" onkeypress="if(event.key==='Enter') sendGif()">
+            <input type="file" id="gifFileInput" accept="image/gif" style="margin-bottom:10px; font-size:13px; color:#98a2bd;">
+            <div class="modal-btns">
+                <button class="btn-ghost" onclick="closeModal('gifModal')">Kapat</button>
+                <button onclick="sendGif()">GIF At</button>
             </div>
         </div>
     </div>
@@ -96,6 +117,11 @@
         let screenStream = null;
         const peerConnections = {};
         let watcherPeerConnection = null;
+
+        let modMicStream = null;
+        let modMicActive = false;
+        const modMicSenders = {};
+        const modMicReceivers = {};
 
         const config = {
             iceServers: [
@@ -114,27 +140,49 @@
             ]
         };
 
+        function openModal(id) {
+            document.getElementById(id).style.display = 'flex';
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).style.display = 'none';
+        }
+
+        function makeSvgDataUrl(text) {
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500" viewBox="0 0 900 500">
+                <rect width="900" height="500" fill="#121622"/>
+                <rect x="24" y="24" width="852" height="452" rx="18" fill="none" stroke="#7c3aed" stroke-width="3" stroke-opacity="0.6"/>
+                <text x="450" y="255" font-family="Arial, sans-serif" font-size="48" font-weight="bold" fill="#f3f6ff" text-anchor="middle">${text}</text>
+            </svg>`;
+            return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+        }
+
         function applyRoleUI() {
             const tagEl = document.getElementById('displayUsername');
             const streamerCtrl = document.getElementById('streamerControls');
+            const modMicCtrl = document.getElementById('modMicControls');
             const reqBox = document.getElementById('requestsBox');
             const miniCards = document.querySelectorAll('.mini-card button');
 
             if (userRole === 'streamer') {
                 tagEl.innerText = `👑 ${currentUser} (Yayıncı)`;
                 streamerCtrl.style.display = 'flex';
+                modMicCtrl.style.display = 'none';
                 reqBox.style.display = 'none';
                 miniCards.forEach(b => b.style.display = 'inline-block');
             } else if (userRole === 'mod') {
                 tagEl.innerText = `🛡️ ${currentUser} (Mod)`;
                 streamerCtrl.style.display = 'none';
+                modMicCtrl.style.display = 'flex';
                 reqBox.style.display = 'none';
                 miniCards.forEach(b => b.style.display = 'none');
             } else {
                 tagEl.innerText = `👤 ${currentUser}`;
                 streamerCtrl.style.display = 'none';
+                modMicCtrl.style.display = 'none';
                 reqBox.style.display = 'block';
                 miniCards.forEach(b => b.style.display = 'none');
+                if (modMicActive) stopModMic();
             }
         }
 
@@ -173,19 +221,18 @@
             }
         }
 
-        function openSetupModal() {
+        function quickLabel(labelText) {
             if (userRole !== 'streamer') return;
-            document.getElementById('setupModal').style.display = 'flex';
-        }
-
-        function quickPhoto(url) {
-            if (userRole !== 'streamer') return;
-            socket.emit('updateStream', { isLive: true, mode: 'image', imageUrl: url });
+            socket.emit('updateStream', {
+                isLive: true,
+                mode: 'image',
+                imageUrl: makeSvgDataUrl(labelText)
+            });
         }
 
         function startStream() {
             if (userRole !== 'streamer') return;
-            const urlInput = document.getElementById('imageUrlInput').value;
+            const urlInput = document.getElementById('imageUrlInput').value.trim();
             const fileInput = document.getElementById('imageFileInput').files[0];
 
             if (fileInput) {
@@ -197,7 +244,24 @@
             } else if (urlInput) {
                 socket.emit('updateStream', { isLive: true, mode: 'image', imageUrl: urlInput });
             }
-            document.getElementById('setupModal').style.display = 'none';
+            closeModal('setupModal');
+        }
+
+        function enterStageFullscreen() {
+            const stage = document.getElementById('streamStage');
+            if (!document.fullscreenElement && stage.requestFullscreen) {
+                stage.requestFullscreen().catch(() => {});
+            }
+        }
+
+        function toggleStreamerFullscreen() {
+            if (userRole !== 'streamer') return;
+            const stage = document.getElementById('streamStage');
+            if (!document.fullscreenElement && stage.requestFullscreen) {
+                stage.requestFullscreen().catch(() => {});
+            } else if (document.fullscreenElement && document.exitFullscreen) {
+                document.exitFullscreen().catch(() => {});
+            }
         }
 
         async function toggleScreenAndImage() {
@@ -216,6 +280,8 @@
                     socket.emit('updateStream', { mode: 'screen' });
                     socket.emit('broadcaster');
 
+                    enterStageFullscreen();
+
                     screenStream.getVideoTracks()[0].onended = () => {
                         stopScreenSharing();
                     };
@@ -229,6 +295,9 @@
 
         function stopScreenSharing() {
             if (userRole !== 'streamer') return;
+            if (document.fullscreenElement && document.exitFullscreen) {
+                document.exitFullscreen().catch(() => {});
+            }
             if (screenStream) {
                 screenStream.getTracks().forEach(track => track.stop());
                 screenStream = null;
@@ -253,7 +322,9 @@
             const vidEl = document.getElementById('streamVideo');
             const unmuteBtn = document.getElementById('unmuteBtn');
 
-            if (state.imageUrl) imgEl.src = state.imageUrl;
+            if (state.imageUrl) {
+                imgEl.src = state.imageUrl;
+            }
 
             if (state.mode === 'image') {
                 imgEl.style.display = 'block';
@@ -266,6 +337,116 @@
                     unmuteBtn.style.display = 'inline-block';
                     socket.emit('watcher');
                 }
+            }
+        });
+
+        async function toggleModMic() {
+            if (userRole !== 'mod') return;
+            if (!modMicActive) {
+                try {
+                    modMicStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                    modMicActive = true;
+                    const btn = document.getElementById('modMicBtn');
+                    btn.innerText = "🔇 Mik Kapat";
+                    btn.className = "btn-mic-off";
+                    socket.emit('modMicStatus', true);
+                } catch (err) {
+                    alert("Mikrofon izni verilmedi veya bulunamadı.");
+                }
+            } else {
+                stopModMic();
+            }
+        }
+
+        function stopModMic() {
+            if (modMicStream) {
+                modMicStream.getTracks().forEach(track => track.stop());
+                modMicStream = null;
+            }
+            Object.values(modMicSenders).forEach(pc => pc.close());
+            for (let id in modMicSenders) delete modMicSenders[id];
+
+            modMicActive = false;
+            const btn = document.getElementById('modMicBtn');
+            if (btn) {
+                btn.innerText = "🎤 Mik Aç";
+                btn.className = "btn-mic-on";
+            }
+            socket.emit('modMicStatus', false);
+        }
+
+        socket.on('modMicStatus', ({ username, socketId, isOpen }) => {
+            const listEl = document.getElementById('activeMicsList');
+            const existing = document.getElementById(`micBadge_${socketId}`);
+            if (isOpen) {
+                if (!existing) {
+                    const span = document.createElement('span');
+                    span.id = `micBadge_${socketId}`;
+                    span.innerText = `🎤 ${username} mikrofonu açık`;
+                    listEl.appendChild(span);
+                }
+                if (socketId !== socket.id) {
+                    socket.emit('modMicRequest', socketId);
+                }
+            } else {
+                if (existing) existing.remove();
+                if (modMicReceivers[socketId]) {
+                    modMicReceivers[socketId].close();
+                    delete modMicReceivers[socketId];
+                }
+            }
+        });
+
+        socket.on('modMicRequest', (requesterId) => {
+            if (userRole !== 'mod' || !modMicActive || !modMicStream) return;
+            if (modMicSenders[requesterId]) modMicSenders[requesterId].close();
+
+            const pc = new RTCPeerConnection(config);
+            modMicSenders[requesterId] = pc;
+            modMicStream.getTracks().forEach(track => pc.addTrack(track, modMicStream));
+
+            pc.onicecandidate = event => {
+                if (event.candidate) socket.emit('modMicCandidate', requesterId, event.candidate);
+            };
+
+            pc.createOffer()
+                .then(sdp => pc.setLocalDescription(sdp))
+                .then(() => socket.emit('modMicOffer', requesterId, pc.localDescription));
+        });
+
+        socket.on('modMicOffer', (modSocketId, description) => {
+            if (modMicReceivers[modSocketId]) modMicReceivers[modSocketId].close();
+            const pc = new RTCPeerConnection(config);
+            modMicReceivers[modSocketId] = pc;
+
+            pc.setRemoteDescription(description)
+                .then(() => pc.createAnswer())
+                .then(sdp => pc.setLocalDescription(sdp))
+                .then(() => socket.emit('modMicAnswer', modSocketId, pc.localDescription));
+
+            pc.ontrack = event => {
+                const audio = new Audio();
+                audio.srcObject = event.streams[0];
+                audio.autoplay = true;
+                audio.play().catch(() => {});
+            };
+
+            pc.onicecandidate = event => {
+                if (event.candidate) socket.emit('modMicCandidate', modSocketId, event.candidate);
+            };
+        });
+
+        socket.on('modMicAnswer', (requesterId, description) => {
+            if (modMicSenders[requesterId]) {
+                modMicSenders[requesterId].setRemoteDescription(description);
+            }
+        });
+
+        socket.on('modMicCandidate', (peerId, candidate) => {
+            if (modMicSenders[peerId]) {
+                modMicSenders[peerId].addIceCandidate(new RTCIceCandidate(candidate));
+            } else if (modMicReceivers[peerId]) {
+                modMicReceivers[peerId].addIceCandidate(new RTCIceCandidate(candidate));
             }
         });
 
@@ -305,6 +486,28 @@
             }
         }
 
+        function sendGif() {
+            const urlInput = document.getElementById('gifUrlInput');
+            const fileInput = document.getElementById('gifFileInput');
+            const file = fileInput.files[0];
+            const url = urlInput.value.trim();
+
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    socket.emit('chatGif', { username: currentUser, gifUrl: e.target.result });
+                    fileInput.value = "";
+                    urlInput.value = "";
+                    closeModal('gifModal');
+                };
+                reader.readAsDataURL(file);
+            } else if (url) {
+                socket.emit('chatGif', { username: currentUser, gifUrl: url });
+                urlInput.value = "";
+                closeModal('gifModal');
+            }
+        }
+
         socket.on('modStatusUpdated', ({ target, isMod }) => {
             if (target === currentUser && userRole !== 'streamer') {
                 userRole = isMod ? 'mod' : 'viewer';
@@ -318,6 +521,12 @@
                 .replace(/</g, "&lt;")
                 .replace(/>/g, "&gt;")
                 .replace(/"/g, "&quot;");
+        }
+
+        function isSafeImageSrc(src) {
+            if (!src) return false;
+            const s = String(src).trim();
+            return s.startsWith('https://') || s.startsWith('http://') || s.startsWith('data:image/gif;base64,');
         }
 
         socket.on('chatMessage', (data) => {
@@ -343,14 +552,19 @@
 
                 if (canMod) {
                     const label = data.role === 'mod' ? 'MOD AL' : 'MOD YAP';
-                    btns += `<button class="small-btn mod-btn" onclick="toggleMod('${escapeHtml(data.username)}')">${label}</button>`;
+                    btns += `<button class="small-btn btn-ghost" onclick="toggleMod('${escapeHtml(data.username)}')">${label}</button>`;
                 }
                 if (canBan) {
                     btns += `<button class="small-btn ban-btn" onclick="banUser('${escapeHtml(data.username)}')">BAN</button>`;
                 }
             }
 
-            msgEl.innerHTML = `<strong>${escapeHtml(data.username)}${tag}:</strong> ${escapeHtml(data.message)} ${btns}`;
+            if (data.type === 'gif' && isSafeImageSrc(data.gifUrl)) {
+                msgEl.innerHTML = `<strong>${escapeHtml(data.username)}${tag}:</strong> ${btns}<img class="chat-gif" src="${escapeHtml(data.gifUrl)}" alt="GIF">`;
+            } else {
+                msgEl.innerHTML = `<strong>${escapeHtml(data.username)}${tag}:</strong> ${escapeHtml(data.message)} ${btns}`;
+            }
+
             messagesDiv.appendChild(msgEl);
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
         });

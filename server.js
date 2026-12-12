@@ -6,10 +6,11 @@ const path = require('path');
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-    maxHttpBufferSize: 1e7
+    maxHttpBufferSize: 1.5e7
 });
 
 app.use(express.json());
+app.use(express.static(__dirname));
 
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'index.html'));
@@ -61,7 +62,7 @@ app.post('/auth', (req, res) => {
 let currentStreamState = {
     isLive: false,
     mode: 'image',
-    imageUrl: 'https://via.placeholder.com/800x450?text=Yayin+Basliyor...'
+    imageUrl: ''
 };
 
 io.on('connection', (socket) => {
@@ -79,14 +80,34 @@ io.on('connection', (socket) => {
         if (bannedUsers.has(data.username)) return;
 
         io.emit('chatMessage', {
+            type: 'text',
             username: data.username,
             message: data.message,
             role: getRole(data.username)
         });
     });
 
+    socket.on('chatGif', (data) => {
+        if (!data || !data.username || !data.gifUrl) return;
+        if (bannedUsers.has(data.username)) return;
+
+        const cleanUrl = String(data.gifUrl).trim();
+        const isSafeUrl =
+            cleanUrl.startsWith('https://') ||
+            cleanUrl.startsWith('http://') ||
+            cleanUrl.startsWith('data:image/gif;base64,');
+        if (!isSafeUrl) return;
+
+        io.emit('chatMessage', {
+            type: 'gif',
+            username: data.username,
+            gifUrl: cleanUrl,
+            role: getRole(data.username)
+        });
+    });
+
     socket.on('toggleMod', (data) => {
-        if (data.admin !== YAYINCI_ADI) return;
+        if (socket.data.username !== YAYINCI_ADI) return;
         const target = data.target;
         if (!target || target === YAYINCI_ADI) return;
 
@@ -101,14 +122,15 @@ io.on('connection', (socket) => {
 
         io.emit('modStatusUpdated', { target, isMod: isModNow });
         io.emit('chatMessage', {
+            type: 'text',
             username: "SİSTEM",
-            message: isModNow ? `${target} moderatör yapıldı!` : `${target} moderatörlükten alındı!`,
+            message: isModNow ? `${target} moderatör yapıldı.` : `${target} moderatörlükten alındı.`,
             isSystem: true
         });
     });
 
     socket.on('banUser', (data) => {
-        const actor = data.actor;
+        const actor = socket.data.username;
         const target = data.target;
         if (!actor || !target || target === YAYINCI_ADI) return;
 
@@ -116,21 +138,20 @@ io.on('connection', (socket) => {
         const actorIsMod = moderators.has(actor);
         const targetIsMod = moderators.has(target);
 
-        // Yayıncı herkesi banlayabilir; moderatör sadece normal izleyicileri banlayabilir
         if (actorIsStreamer || (actorIsMod && !targetIsMod)) {
             bannedUsers.add(target);
             io.emit('userBanned', target);
             io.emit('chatMessage', {
+                type: 'text',
                 username: "SİSTEM",
-                message: `${target} (${actor} tarafından) banlandı!`,
+                message: `${target} banlandı.`,
                 isSystem: true
             });
         }
     });
 
-    // Sadece normal izleyicilerden gelen istekleri yayıncıya ilet
     socket.on('sendRequest', (data) => {
-        const sender = data.username;
+        const sender = socket.data.username;
         const text = (data.requestText || "").trim();
         if (!sender || !text) return;
         if (bannedUsers.has(sender)) return;
@@ -144,11 +165,13 @@ io.on('connection', (socket) => {
     });
 
     socket.on('updateStream', (state) => {
+        if (socket.data.username !== YAYINCI_ADI) return;
         currentStreamState = { ...currentStreamState, ...state };
         io.emit('streamState', currentStreamState);
     });
 
     socket.on('broadcaster', () => {
+        if (socket.data.username !== YAYINCI_ADI) return;
         broadcasterId = socket.id;
         socket.broadcast.emit('broadcaster');
     });
@@ -159,7 +182,31 @@ io.on('connection', (socket) => {
         }
     });
 
+    // Moderatör mikrofon sinyalleri
+    socket.on('modMicStatus', (isOpen) => {
+        const uname = socket.data.username;
+        if (!uname || !moderators.has(uname)) return;
+        socket.broadcast.emit('modMicStatus', { username: uname, socketId: socket.id, isOpen: !!isOpen });
+    });
+
+    socket.on('modMicRequest', (modSocketId) => {
+        socket.to(modSocketId).emit('modMicRequest', socket.id);
+    });
+
+    socket.on('modMicOffer', (targetId, sdp) => {
+        socket.to(targetId).emit('modMicOffer', socket.id, sdp);
+    });
+
+    socket.on('modMicAnswer', (targetId, sdp) => {
+        socket.to(targetId).emit('modMicAnswer', socket.id, sdp);
+    });
+
+    socket.on('modMicCandidate', (targetId, candidate) => {
+        socket.to(targetId).emit('modMicCandidate', socket.id, candidate);
+    });
+
     socket.on('offer', (id, message) => {
+        if (socket.data.username !== YAYINCI_ADI) return;
         socket.to(id).emit('offer', socket.id, message);
     });
 
@@ -178,6 +225,7 @@ io.on('connection', (socket) => {
         if (broadcasterId) {
             socket.to(broadcasterId).emit('disconnectPeer', socket.id);
         }
+        io.emit('modMicStatus', { username: socket.data.username, socketId: socket.id, isOpen: false });
     });
 });
 
