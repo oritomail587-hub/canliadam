@@ -13,10 +13,11 @@
         #mainScreen { display: none; width: 100%; height: 100%; }
         #videoSection { flex: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #000; position: relative; }
         #streamImage, #streamVideo { max-width: 90%; max-height: 75vh; border-radius: 8px; }
-        #streamVideo { display: none; }
+        #streamVideo { display: none; background: #111; }
 
         #streamerControls { margin-top: 15px; display: none; gap: 10px; }
         .btn-toggle { background: #00c853; }
+        #unmuteBtn { display: none; margin-top: 10px; background: #ff9100; color: #000; }
 
         #chatSection { flex: 1; background: #1e1e1e; display: flex; flex-direction: column; border-left: 1px solid #333; }
         #messages { flex: 1; padding: 15px; overflow-y: auto; }
@@ -43,6 +44,7 @@
         <div id="videoSection">
             <img id="streamImage" src="" alt="Yayın Bekleniyor">
             <video id="streamVideo" autoplay playsinline muted></video>
+            <button id="unmuteBtn" onclick="unmuteVideo()">🔊 Yayının Sesini Aç</button>
 
             <div id="streamerControls">
                 <button onclick="openSetupModal()">Yayın Aç / Ayarla</button>
@@ -79,7 +81,14 @@
         let currentMode = "image";
         let screenStream = null;
         const peerConnections = {};
-        const config = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+        let watcherPeerConnection = null;
+
+        const config = {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' }
+            ]
+        };
 
         async function login() {
             const username = document.getElementById('username').value.trim();
@@ -129,38 +138,67 @@
             if (currentMode === 'image') {
                 try {
                     screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
-                    document.getElementById('streamVideo').srcObject = screenStream;
+                    const vidEl = document.getElementById('streamVideo');
+                    vidEl.srcObject = screenStream;
+                    vidEl.play();
+
                     currentMode = 'screen';
                     socket.emit('updateStream', { mode: 'screen' });
-                    socket.emit('watcher');
+                    socket.emit('broadcaster'); // Tüm izleyicilere "ekran yayını başladı" sinyali gönder
+
+                    // Tarayıcıdaki "Paylaşımı Durdur" çubuğuna basılırsa otomatik fotoğrafa dön
+                    screenStream.getVideoTracks()[0].onended = () => {
+                        stopScreenSharing();
+                    };
                 } catch (err) {
                     alert("Ekran paylaşımı iptal edildi.");
                 }
             } else {
-                if (screenStream) {
-                    screenStream.getTracks().forEach(track => track.stop());
-                }
-                currentMode = 'image';
-                socket.emit('updateStream', { mode: 'image' });
+                stopScreenSharing();
             }
+        }
+
+        function stopScreenSharing() {
+            if (screenStream) {
+                screenStream.getTracks().forEach(track => track.stop());
+                screenStream = null;
+            }
+            Object.values(peerConnections).forEach(pc => pc.close());
+            for (let id in peerConnections) delete peerConnections[id];
+
+            currentMode = 'image';
+            socket.emit('updateStream', { mode: 'image' });
+        }
+
+        function unmuteVideo() {
+            const vidEl = document.getElementById('streamVideo');
+            vidEl.muted = false;
+            document.getElementById('unmuteBtn').style.display = 'none';
         }
 
         socket.on('streamState', (state) => {
             currentMode = state.mode;
             const imgEl = document.getElementById('streamImage');
             const vidEl = document.getElementById('streamVideo');
+            const unmuteBtn = document.getElementById('unmuteBtn');
 
             if (state.imageUrl) imgEl.src = state.imageUrl;
 
             if (state.mode === 'image') {
                 imgEl.style.display = 'block';
                 vidEl.style.display = 'none';
+                unmuteBtn.style.display = 'none';
             } else {
                 imgEl.style.display = 'none';
                 vidEl.style.display = 'block';
+                if (!isStreamer) {
+                    unmuteBtn.style.display = 'block';
+                    socket.emit('watcher');
+                }
             }
         });
 
+        // Sohbet İşlemleri
         function sendMessage() {
             const input = document.getElementById('chatInput');
             if (input.value.trim() !== "") {
@@ -195,8 +233,19 @@
             }
         });
 
+        // --- WebRTC Bağlantı Kodları ---
+        // Yayıncı yeni yayın açtığında izleyiciler bağlantı ister
+        socket.on('broadcaster', () => {
+            if (!isStreamer) {
+                socket.emit('watcher');
+            }
+        });
+
+        // Yayıncı tarafı: İzleyiciye ekran akışını gönderir
         socket.on('watcher', (id) => {
             if (!isStreamer || !screenStream) return;
+            if (peerConnections[id]) peerConnections[id].close();
+
             const peerConnection = new RTCPeerConnection(config);
             peerConnections[id] = peerConnection;
 
@@ -211,30 +260,48 @@
                 .then(() => socket.emit('offer', id, peerConnection.localDescription));
         });
 
+        // İzleyici tarafı: Yayıncıdan gelen ekranı alır
         socket.on('offer', (id, description) => {
-            const peerConnection = new RTCPeerConnection(config);
-            peerConnections[id] = peerConnection;
+            if (isStreamer) return;
+            if (watcherPeerConnection) watcherPeerConnection.close();
 
-            peerConnection.setRemoteDescription(description)
-                .then(() => peerConnection.createAnswer())
-                .then(sdp => peerConnection.setLocalDescription(sdp))
-                .then(() => socket.emit('answer', id, peerConnection.localDescription));
+            watcherPeerConnection = new RTCPeerConnection(config);
 
-            peerConnection.ontrack = event => {
-                document.getElementById('streamVideo').srcObject = event.streams[0];
+            watcherPeerConnection.setRemoteDescription(description)
+                .then(() => watcherPeerConnection.createAnswer())
+                .then(sdp => watcherPeerConnection.setLocalDescription(sdp))
+                .then(() => socket.emit('answer', id, watcherPeerConnection.localDescription));
+
+            watcherPeerConnection.ontrack = event => {
+                const vidEl = document.getElementById('streamVideo');
+                vidEl.srcObject = event.streams[0];
+                vidEl.play().catch(e => console.log("Video oynatma bekliyor:", e));
             };
 
-            peerConnection.onicecandidate = event => {
+            watcherPeerConnection.onicecandidate = event => {
                 if (event.candidate) socket.emit('candidate', id, event.candidate);
             };
         });
 
         socket.on('answer', (id, description) => {
-            peerConnections[id].setRemoteDescription(description);
+            if (peerConnections[id]) {
+                peerConnections[id].setRemoteDescription(description);
+            }
         });
 
         socket.on('candidate', (id, candidate) => {
-            peerConnections[id].addIceCandidate(new RTCIceCandidate(candidate));
+            if (isStreamer && peerConnections[id]) {
+                peerConnections[id].addIceCandidate(new RTCIceCandidate(candidate));
+            } else if (!isStreamer && watcherPeerConnection) {
+                watcherPeerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+            }
+        });
+
+        socket.on('disconnectPeer', (id) => {
+            if (peerConnections[id]) {
+                peerConnections[id].close();
+                delete peerConnections[id];
+            }
         });
     </script>
 </body>

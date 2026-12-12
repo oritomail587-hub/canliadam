@@ -5,7 +5,9 @@ const path = require('path');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, {
+    maxHttpBufferSize: 1e7 // Büyük fotoğrafların yüklenebilmesi için (10 MB)
+});
 
 app.use(express.json());
 
@@ -18,6 +20,7 @@ const YAYINCI_SIFRESI = "AdminSifre";
 
 const users = {};
 const bannedUsers = new Set();
+let broadcasterId = null;
 
 app.post('/auth', (req, res) => {
     const { username, password } = req.body;
@@ -28,7 +31,6 @@ app.post('/auth', (req, res) => {
         return res.json({ success: false, message: "Bu siteden banlandınız!" });
     }
 
-    // Yayıncı giriş kontrolü
     if (username === YAYINCI_ADI) {
         if (password === YAYINCI_SIFRESI) {
             return res.json({ success: true, isStreamer: true });
@@ -37,7 +39,6 @@ app.post('/auth', (req, res) => {
         }
     }
 
-    // Normal kullanıcı kayıt / giriş kontrolü
     if (users[username]) {
         if (users[username] === password) {
             return res.json({ success: true, isStreamer: false });
@@ -81,17 +82,38 @@ io.on('connection', (socket) => {
         io.emit('streamState', currentStreamState);
     });
 
-    socket.on('watcher', () => {
-        socket.broadcast.emit('watcher', socket.id);
+    // Yayıncı ekran paylaşımını başlattığında
+    socket.on('broadcaster', () => {
+        broadcasterId = socket.id;
+        socket.broadcast.emit('broadcaster');
     });
+
+    // İzleyici ekranı görmek istediğinde
+    socket.on('watcher', () => {
+        if (broadcasterId) {
+            socket.to(broadcasterId).emit('watcher', socket.id);
+        }
+    });
+
     socket.on('offer', (id, message) => {
         socket.to(id).emit('offer', socket.id, message);
     });
+
     socket.on('answer', (id, message) => {
         socket.to(id).emit('answer', socket.id, message);
     });
+
     socket.on('candidate', (id, message) => {
         socket.to(id).emit('candidate', socket.id, message);
+    });
+
+    socket.on('disconnect', () => {
+        if (socket.id === broadcasterId) {
+            broadcasterId = null;
+        }
+        if (broadcasterId) {
+            socket.to(broadcasterId).emit('disconnectPeer', socket.id);
+        }
     });
 });
 
